@@ -15,8 +15,17 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: javac -d /tmp/obd-test app/src/main/java/it/obd/telemetry/Obd.java tests/ObdTest.java && java -cp /tmp/obd-test it.obd.telemetry.ObdTest
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Verify Android SDK and install required packages if missing
+        shell: bash
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          if [[ ! -f "$SDK/platforms/android-35/android.jar" || ! -d "$SDK/build-tools/35.0.0" ]]; then
+            "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          test -f "$SDK/platforms/android-35/android.jar"
+          test -d "$SDK/build-tools/35.0.0"
       - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
