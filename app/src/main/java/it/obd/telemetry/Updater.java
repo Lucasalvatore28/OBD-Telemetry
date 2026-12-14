@@ -1,6 +1,7 @@
 package it.obd.telemetry;
 
 import android.app.*;
+import android.widget.Toast;
 import android.content.*;
 import android.net.Uri;
 import org.json.*;
