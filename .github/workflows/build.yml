@@ -1,7 +1,7 @@
 name: Build Android APK
 on: [push, workflow_dispatch]
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,8 +26,33 @@ jobs:
           fi
           test -f "$SDK/platforms/android-35/android.jar"
           test -d "$SDK/build-tools/35.0.0"
-      - run: gradle :app:assembleDebug
+      - name: Build APK with persistent signing key when configured
+        env:
+          KEY_B64: ${{ secrets.OBD_KEYSTORE_BASE64 }}
+          OBD_KEY_PASSWORD: ${{ secrets.OBD_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KEY_B64" && -n "$OBD_KEY_PASSWORD" ]]; then
+            export OBD_KEYSTORE="$RUNNER_TEMP/obd.jks"
+            printf '%s' "$KEY_B64" | base64 -d > "$OBD_KEYSTORE"
+            chmod 600 "$OBD_KEYSTORE"
+            echo "SIGNED_RELEASE=true" >> "$GITHUB_ENV"
+          fi
+          gradle :app:assembleDebug
+          rm -f "$RUNNER_TEMP/obd.jks"
       - uses: actions/upload-artifact@v4
         with:
           name: OBD-Telemetry-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish versioned APK to GitHub Releases
+        if: env.SIGNED_RELEASE == 'true' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle)
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; increment versionCode and versionName for the next update."
+            exit 0
+          fi
+          cp app/build/outputs/apk/debug/app-debug.apk OBD-Telemetry.apk
+          gh release create "$TAG" OBD-Telemetry.apk --target "$GITHUB_SHA" --title "OBD Telemetry $VERSION" --generate-notes
